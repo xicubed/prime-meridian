@@ -534,3 +534,15 @@
   ;; (seen live on a member's pane during the crew-mirror-v0 check).
   (is (nil? (pz/last-said "⏺ Compacted while idle, before the prompt cache\n  expired · turn off with \"idleCompaction\":\n  false in settings.json\n")))
   (is (= "Done." (pz/last-said "⏺ Done.\n\n⏺ Compacted while idle, before the prompt cache\n  expired\n"))))
+
+(deftest t51b-observe-says-same-line-again-once
+  ;; Nov 27: a replayed sample question, walked over again on each load, stacked 9x
+  (let [W1 {:jumeaux {:twin {:name "Hal"}}
+            :walkers [{:agent :hal :name "Hal"} {:agent :le-critique :name "Le Critique"}]
+            :says {"le-critique" {:text "Rocks: round or jagged?" :since A}}}
+        t1 (tk/observe-says nil W1)
+        t2 (tk/observe-says t1 (assoc-in W1 [:says "le-critique" :since] (+ A 60000)))
+        t3 (tk/observe-says t2 (assoc-in W1 [:says "le-critique"] {:text "Round, then." :since (+ A 90000)}))]
+    (is (= 1 (count (:entries t2))))
+    (is (= (+ A 60000) (get-in t2 [:says-at "le-critique"])))
+    (is (= 2 (count (:entries t3))))))

@@ -730,9 +730,13 @@
                                (let [who (or (:name walker)
                                              (get-in world [:crew :titles (keyword agent-str)])
                                              agent-str)]
-                                 (-> t
-                                     (assoc-in [:says-at agent-str] at)
-                                     (crew-reply (keyword agent) who text at)))
+                                 ;; the same line again (a sample question the bridge replays on
+                                 ;; every load, walked over again) isn't a new line (Michael, Nov 27:
+                                 ;; "Rocks: round or jagged?" nine times in Le Critique's thread)
+                                 (cond-> (assoc-in t [:says-at agent-str] at)
+                                   (not= (str/trim text) (:text (last (filter #(and (= :crew-reply (:kind %)) (= (keyword agent) (:member %)))
+                                                                   (:entries t)))))
+                                   (crew-reply (keyword agent) who text at)))
                                t)))
                          talk
                          (sort (keys says)))]
