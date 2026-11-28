@@ -208,7 +208,8 @@
                   :south      [[-3.5 -25.0] [-9.5 -23.5] [-6.5 -23.5] [-5.0 -23.5] [-8.0 -22.0] [-6.5 -22.0] [-5.0 -22.0] [-11.0 -20.5] [-9.5 -20.5] [-6.5 -20.5] [-5.0 -20.5] [-11.0 -19.0] [-8.0 -19.0] [-6.5 -19.0] [-5.0 -19.0] [-6.5 -17.5] [-6.5 -16.0] [-3.5 -16.0] [-6.5 -14.5] [-5.0 -14.5] [-3.5 -14.5]]}}
  ;; The crew key (pm.ui/render-crew-key!): who's on the estate; click a name
  ;; to fly to them (the camera sits at this offset and follows them).
- :crew-key {:title "Crew" :offset [3.6 2.4 2.4]}   ; x is flipped to the creek's side
+ :crew-key {:title "Crew" :offset [3.6 2.4 2.4]   ; x is flipped to the creek's side
+            :walker-back 1.8}                    ; a crew member's flight stands this many offsets back
  :walkers [{:id :un-automate-monde :name "Un Automate" :agent :un-automate-monde
             :wander :north-west
             :route [[-6.5 -6.5] [-6.0 -10.0] [-5.0 -14.0]] :pause-s 3

@@ -1363,7 +1363,10 @@
       (fn [id]
         (when-let [h (kit/handle)]
           (if-let [{:keys [pos]} (first (filter #(= id (:id %)) (bricks/spots)))]
-            (do (fly! h pos 1.0) (reset! !follow id))
+            ;; a crew member: back far enough to see them at work, not their name plate
+            ;; (Michael, Nov 27: the plates filled the screen); estate :crew-key :walker-back
+            (do (fly! h pos 1.0 (let [b (get-in w [:crew-key :walker-back])] (if (and (number? b) (pos? b)) b 1.8)))
+                (reset! !follow id))
             (if-let [c (first (filter #(= id (:id %)) creatures))]
               (do (fly! h (:at c) 0.3) (reset! !follow nil))
               ;; a place: fly there and stop following; the booth only jacks out when

@@ -493,6 +493,26 @@
             (swap! !state update :status assoc :gen-ms gen-ms)))))
     (catch :default e (fallback! e))))
 
+(def plate-near-m
+  "A walker's name and speech plates hide while the camera is closer than
+   this: up close they're world-size signs that fill the screen (Michael,
+   Nov 27, the CREW flights). The body still shows."
+  3.5)
+
+(defn- hide-near-plates! [^js h]
+  (when-let [^js cam (.-camera h)]
+    (let [^js cp (.-position cam)]
+      (doseq [view (:views @!state)]
+        (let [^js a (:anchor view)]
+          (when a
+            (let [^js ap (.-position a)
+                  dx (- (.-x cp) (.-x ap)) dy (- (.-y cp) (+ 1.6 (.-y ap))) dz (- (.-z cp) (.-z ap))
+                  far? (> (js/Math.sqrt (+ (* dx dx) (* dy dy) (* dz dz))) plate-near-m)]
+              ;; the material's own switch, so the sprite's visible (empty say = hidden) is untouched
+              (doseq [^js sp [(:label view) (:say view)]]
+                (when-let [^js mat (some-> sp .-material)]
+                  (set! (.-visible mat) far?))))))))))
+
 (defn tick!
   "Call every frame with dt capped at 0.1. No-op before start!."
   [^js h dt]
@@ -522,6 +542,7 @@
         (tick-bricks! dt frame extras)
         (tick-kinematic! dt extras))
       (swap! !state update :status assoc :detours (m/detours (:walkers @!state)))
+      (hide-near-plates! h)
       (update-paths! (:paths @!state) (:walkers @!state) extras)
       (swap! !state update :frame inc))))
 
