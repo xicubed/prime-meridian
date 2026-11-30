@@ -209,7 +209,7 @@
  ;; The crew key (pm.ui/render-crew-key!): who's on the estate; click a name
  ;; to fly to them (the camera sits at this offset and follows them).
  :crew-key {:title "Crew" :offset [3.6 2.4 2.4]   ; x is flipped to the creek's side
-            :walker-back 1.8}                    ; a crew member's flight stands this many offsets back
+            :walker-back 2.6}                    ; a crew member's flight stands this many offsets back
  :walkers [{:id :un-automate-monde :name "Un Automate" :agent :un-automate-monde
             :wander :north-west
             :route [[-6.5 -6.5] [-6.0 -10.0] [-5.0 -14.0]] :pause-s 3
