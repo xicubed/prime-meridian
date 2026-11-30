@@ -26,12 +26,12 @@ from rsl_rl import runners as rsl_rl_runners
 _CKPT_RE = re.compile(r"model_(\d+)\.pt$")
 
 
-def export_one(ckpt_path: str, device_str: str, logdir: str) -> str:
+def export_one(ckpt_path: str, device_str: str, logdir: str, variant: str = "v1") -> str:
   entry = env_registry.get("FoalGetUp")
   agent_cfg = entry.runner_cfg
   agent_cfg.nworld = 2  # irrelevant for export; just needs to build.
 
-  env = entry.env_builder(nworld=2, device=device_str)
+  env = entry.env_builder(nworld=2, device=device_str, variant=variant)  # v5 adds the gait clock to obs
   wrapped = vecenv_wrapper.RslRlVecEnvWrapper(
       env, clip_actions=agent_cfg.clip_actions, cfg=agent_cfg.vecenv_wrapper_cfg
   )
@@ -101,11 +101,12 @@ def main():
   parser = argparse.ArgumentParser()
   parser.add_argument("checkpoints", nargs="+")
   parser.add_argument("--logdir", default="runs/foal-getup")
+  parser.add_argument("--variant", default="v1", help="the run's variant: v5's observation has a gait clock")
   args = parser.parse_args()
 
   device_str = xpu.resolve_device(None)
   for ckpt_path in args.checkpoints:
-    path = export_one(ckpt_path, device_str, args.logdir)
+    path = export_one(ckpt_path, device_str, args.logdir, args.variant)
     print(f"exported {ckpt_path} -> {path}")
   write_policy_json(device_str, args.logdir)
   print(f"wrote {args.logdir}/policy.json")

@@ -14,6 +14,7 @@
 
 import dataclasses
 import math as pymath
+import os
 import pathlib
 
 import mujoco
@@ -25,13 +26,18 @@ from reaf.simulation.torch import functional_reset
 from reaf.simulation.torch import math as reaf_math
 import torch
 
-_BODY_PATH = pathlib.Path(__file__).resolve().parent.parent / "bodies" / "horse.xml"
+# FOAL_BODY picks the body file: horse.xml is generated from the game's species data
+# (resources/creatures/horse.edn, the body run 3's brain drives in the game); the walk
+# experiment (v4, Nov 29) trains on horse-walk.xml -- horse-like joint limits plus
+# fetlocks, 22 joints -- until it walks well enough to become the species.
+_BODY_PATH = pathlib.Path(__file__).resolve().parent.parent / "bodies" / os.environ.get("FOAL_BODY", "horse.xml")
 
 # Sites added at build time (read-only, for sensing feet/head height — not a
 # change to bodies/horse.xml, which stays untouched on disk).
 _FOOT_SITES: tuple[str, ...] = ("fl-foot", "fr-foot", "hl-foot", "hr-foot")
-_FOOT_BODIES: tuple[str, ...] = ("fl-lower", "fr-lower", "hl-lower", "hr-lower")
-_FOOT_LOCAL_POS = (0.0, 0.0, -0.37)  # matches the lower-leg capsule's far end
+_FOOT_BODIES: tuple[str, ...] = ("fl-pastern", "fr-pastern", "hl-pastern", "hr-pastern")
+_FOOT_LOCAL_POS = (0.0, 0.0, -0.12)  # the pastern capsule's far end: the hoof (fetlocks, Nov 29)
+_SOLE_LOCAL_POS = (0.0025, 0.0, -0.156)  # horse-walk.xml's hoof box (tilted 30 deg, Nov 29): the middle of its sole
 _HEAD_SITE = "head-tip"
 _HEAD_BODY = "head"
 _HEAD_LOCAL_POS = (0.24, 0.0, -0.1)  # matches the head capsule's far end
@@ -42,9 +48,21 @@ ROOT_JOINT_NAME = "root"
 def _load_base_scene() -> mujoco.MjSpec:
   """Loads horse.xml as-is, then adds read-only sites for feet/head sensing."""
   spec = mujoco.MjSpec.from_file(str(_BODY_PATH))
+  has_hooves = any(g.name.endswith("-hoof") for g in spec.geoms)
   for site_name, body_name in zip(_FOOT_SITES, _FOOT_BODIES):
-    spec.body(body_name).add_site(name=site_name, pos=_FOOT_LOCAL_POS)
+    spec.body(body_name).add_site(name=site_name, pos=_SOLE_LOCAL_POS if has_hooves else _FOOT_LOCAL_POS)
   spec.body(_HEAD_BODY).add_site(name=_HEAD_SITE, pos=_HEAD_LOCAL_POS)
+  # v4: the neck's base (withers) and the head's top (poll), so the walk can
+  # pay for a horse's carriage: neck up and forward, nose down
+  spec.body("neck").add_site(name="withers", pos=(0.0, 0.0, 0.0))
+  spec.body("hl-upper").add_site(name="hl-hip", pos=(0.0, 0.0, 0.0))
+  spec.body("hr-upper").add_site(name="hr-hip", pos=(0.0, 0.0, 0.0))
+  spec.body("fl-upper").add_site(name="fl-shoulder", pos=(0.0, 0.0, 0.0))
+  if has_hooves:
+    for side in ("fl", "fr", "hl", "hr"):
+      spec.body(f"{side}-pastern").add_site(name=f"{side}-fetlock", pos=(0.0, 0.0, 0.0))
+  spec.body("fr-upper").add_site(name="fr-shoulder", pos=(0.0, 0.0, 0.0))
+  spec.body(_HEAD_BODY).add_site(name="poll", pos=(0.0, 0.0, 0.0))
   return spec
 
 
@@ -106,6 +124,38 @@ REWARD_WEIGHTS_V3: dict[str, float] = {
     "action_rate": -0.01,  # same as v2
     "energy": 0.0,
 }
+
+# Run 4, "v4" (Nov 29, walk-v0): Michael -- run 3 stood but "didn't move";
+# nothing paid for moving, and feet_grounded paid for keeping all four hooves
+# down, which is the opposite of a step. v4 = v3's standing terms, plus a
+# forward-speed reward along the torso's own heading (+x in horse.xml) gated
+# on being up, small penalties for drifting sideways and spinning, the head
+# held in a band (not "as high as it goes"), and feet_grounded off.
+REWARD_WEIGHTS_V4: dict[str, float] = {
+    "height": 2.0,
+    "upright": 2.0,
+    "head_height": 0.5,
+    "carriage": 1.5,
+    "feet_grounded": 0.0,
+    "joint_speed": 0.0,
+    "action_rate": -0.01,
+    "energy": 0.0,
+    "forward": 4.0,
+    "lateral": -0.5,
+    "yaw_rate": -0.2,
+}
+_WALK_SPEED_RANGE = (0.5, 0.9)   # m/s along the heading: a foal's walk
+_WALK_HEIGHT_RANGE = (0.68, 0.9)  # r4 scooted in a 0.62 m crouch; stand up while you walk
+_WALK_HEAD_RANGE = (0.1, 0.45)    # head above torso: up, not nose-to-the-sky
+_WALK_STANDING_FRACTION = 0.7
+# Carriage (Michael, Nov 29: "his head is still pointing up ... neck, then
+# ears up, then his nose tilts down like a normal horse"). Angles above the
+# horizontal, degrees: the neck (withers -> poll) rises forward, the head
+# (poll -> muzzle) points down and forward; horse.xml's rest pose (all joints
+# 0) is neck ~53 deg, head ~-23 deg, already a horse's.
+_NECK_PITCH_DEG = (35.0, 65.0)
+_HEAD_PITCH_DEG = (-60.0, -15.0)     # mostly start standing: this run is about walking
+_WALK_STERNAL_FRACTION = 0.1
 
 _STANDING_HEIGHT_RANGE = (0.75, 0.95)  # torso centre, metres; see quest's ~0.85m
 _UPRIGHT_RANGE = (0.9, 1.0)
@@ -415,6 +465,267 @@ def reward_feet_grounded_gated(f: dict[str, torch.Tensor]) -> torch.Tensor:
   return reward_feet_grounded(f) * reward_height(f) * reward_upright(f)
 
 
+# Run 4 (walk) terms.
+
+
+def _heading_xy(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  fwd = torch.zeros_like(f["torso/xpos"])
+  fwd[:, 0] = 1.0
+  w = reaf_math.quat_rotate(f["torso/xquat"], fwd)[:, :2]
+  return w / torch.clamp(torch.linalg.norm(w, dim=-1, keepdim=True), min=1e-6)
+
+
+def _speeds(f: dict[str, torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
+  """(forward, sideways) torso speed along the world's +x, the way he starts
+  out facing, m/s: walking off on a curve costs (r4 drifted round 90 deg)."""
+  v = f["torso/joint_vel"][:, 0:2]  # free joint: linear velocity, world frame
+  return v[:, 0], v[:, 1]
+
+
+def reward_height_walk(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  return reaf_math.tolerance(f["torso/xpos"][:, 2], bounds=_WALK_HEIGHT_RANGE, margin=0.15)
+
+
+def reward_forward(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  fwd, _ = _speeds(f)
+  return reaf_math.tolerance(fwd, bounds=_WALK_SPEED_RANGE, margin=0.5) * reward_height_walk(f) * reward_upright(f)
+
+
+def reward_lateral(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  _, side = _speeds(f)
+  return torch.square(side)
+
+
+def reward_yaw_rate(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  return torch.square(f["torso/joint_vel"][:, 5])
+
+
+def _pitch_deg(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+  d = b - a
+  return torch.rad2deg(torch.atan2(d[:, 2], torch.linalg.norm(d[:, :2], dim=-1)))
+
+
+def _forward_along(a: torch.Tensor, b: torch.Tensor, h: torch.Tensor) -> torch.Tensor:
+  """1 when a->b points the way he faces, 0 when it points back (no credit for a neck flung backwards)."""
+  return torch.clamp(torch.sum((b - a)[:, :2] * h, dim=-1) > 0, 0, 1).float()
+
+
+def reward_carriage(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  """Neck up and forward, head down and forward, ears level (no head roll): a
+  horse's carriage, gated on being up."""
+  w, p, t = f["withers/xpos"], f["poll/xpos"], f["head_site/xpos"]
+  h = _heading_xy(f)
+  neck = reaf_math.tolerance(_pitch_deg(w, p), bounds=_NECK_PITCH_DEG, margin=30.0) * _forward_along(w, p, h)
+  head = reaf_math.tolerance(_pitch_deg(p, t), bounds=_HEAD_PITCH_DEG, margin=30.0) * _forward_along(p, t, h)
+  return 0.5 * (neck + head) * reward_height_walk(f) * reward_upright(f)
+
+
+def reward_head_band_gated(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  rel = f["head_site/xpos"][:, 2] - f["torso/xpos"][:, 2]
+  return reaf_math.tolerance(rel, bounds=_WALK_HEAD_RANGE, margin=0.2) * reward_height_walk(f) * reward_upright(f)
+
+
+# Run 6, "v5" (Nov 29, walk-gait-v0): Michael -- "a notion of what it's doing ...
+# walk, legs roughly straight". r5 rowed: speed was paid, not how the legs move.
+# v5 = v4, plus a gait clock (the policy sees sin/cos of the stride phase) and a
+# periodic reward: each hoof down for its share of the stride and up for the rest,
+# in a walk's four-beat lateral sequence (LH, LF, RH, RF, a quarter stride apart),
+# plus straight-ish legs while a hoof is down. Numbers: general horse gait
+# knowledge, not yet checked against sources (TASKS M-15).
+REWARD_WEIGHTS_V5: dict[str, float] = dict(REWARD_WEIGHTS_V4, gait=3.0, stance_straight=1.0, hinds_under=1.5)
+_WALK_STRIDE_HZ = 0.8          # strides per second for a foal's walk at ~0.6 m/s
+_WALK_DUTY = 0.6               # share of the stride each hoof is on the ground
+_WALK_OFFSETS = {"hl-foot": 0.0, "fl-foot": 0.25, "hr-foot": 0.5, "fr-foot": 0.75}
+_HOOF_DOWN_M = 0.02            # sole within 2 cm of the ground = down
+_HOOF_UP_M = 0.05              # and at least 5 cm up while swinging
+
+
+def _phase(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  return torch.remainder(f["clock/time"] * _WALK_STRIDE_HZ, 1.0)
+
+
+def obs_gait_phase(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  a = 2.0 * pymath.pi * _phase(f)
+  return torch.stack([torch.sin(a), torch.cos(a)], dim=-1)
+
+
+def _stance_expected(f: dict[str, torch.Tensor], foot: str) -> torch.Tensor:
+  # phase MINUS the offset: a hoof with a later offset does everything later, so
+  # lift-offs run RH 0.1, RF 0.35, LH 0.6, LF 0.85 -- a horse's lateral sequence
+  # (r6 had +, a diagonal sequence; Michael caught the diagonal pairing, Nov 29)
+  return torch.remainder(_phase(f) - _WALK_OFFSETS[foot], 1.0) < _WALK_DUTY
+
+
+_GAIT_FOOT_WEIGHT = {"fl-foot": 1.0, "fr-foot": 1.0, "hl-foot": 2.0, "hr-foot": 2.0}  # r6's hinds skipped their turn
+
+
+def reward_gait(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  total = 0.0
+  for foot in _FOOT_SITES:
+    z = f[f"{foot}/xpos"][:, 2]
+    down = reaf_math.tolerance(z, bounds=(-1.0, _HOOF_DOWN_M), margin=0.03)
+    up = reaf_math.tolerance(z, bounds=(_HOOF_UP_M, 1.0), margin=0.04)
+    total = total + _GAIT_FOOT_WEIGHT[foot] * torch.where(_stance_expected(f, foot), down, up)
+  return total / sum(_GAIT_FOOT_WEIGHT.values()) * reward_height_walk(f) * reward_upright(f)
+
+
+def reward_hinds_under(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  """Hind hooves under the hips (along the heading, within ~15 cm), not trailing
+  behind in a long diagonal (r6)."""
+  h = _heading_xy(f)
+  total = 0.0
+  for side in ("hl", "hr"):
+    d = torch.sum((f[f"{side}-foot/xpos"][:, :2] - f[f"{side}-hip/xpos"][:, :2]) * h, dim=-1)
+    total = total + reaf_math.tolerance(d, bounds=(-0.15, 0.15), margin=0.2)
+  return total / 2.0 * reward_height_walk(f) * reward_upright(f)
+
+
+_LOWER_IDX = {foot: JOINT_NAMES.index(foot.replace("-foot", "-lower")) for foot in _FOOT_SITES}
+
+
+def reward_stance_straight(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  q = f["robot/joint_pos"]
+  total = 0.0
+  for foot in _FOOT_SITES:
+    straight = reaf_math.tolerance(torch.abs(q[:, _LOWER_IDX[foot]]), bounds=(0.0, 0.25), margin=0.5)
+    total = total + torch.where(_stance_expected(f, foot), straight, torch.ones_like(straight))
+  return total / len(_FOOT_SITES)
+
+
+# Run 8, "v6" (Nov 29): Michael -- "maybe the reward to raise feet is making it
+# wonky" (r7 popped each hoof straight up: height was paid, not reach) and "the
+# head should be mostly forward looking or turning in the direction it's going".
+# v6 = v5, but a swinging hoof only has to clear the ground (2 cm) and is paid for
+# REACHING forward of its hip by the end of the swing, and a planted hoof for ending
+# its stance behind the hip (the body passed over it): together a stride, ~0.3-0.5 m.
+# The hinds-under-hips term goes (the stride term covers it, for all four). The head
+# points the way he's going (or, standing, the way he faces), and the neck band
+# tightens to 35-55 deg so it stops riding the 68 deg limit.
+REWARD_WEIGHTS_V6: dict[str, float] = dict(REWARD_WEIGHTS_V5, hinds_under=0.0, stride=2.0, head_ahead=1.0)
+_V6_HOOF_UP_M = 0.02
+_V6_NECK_PITCH_DEG = (35.0, 55.0)
+_REACH_M = (0.08, 0.30)   # hoof ahead of its hip at the end of a swing
+_PUSH_M = (-0.30, -0.05)  # and behind it at the end of a stance
+
+
+def _foot_phase(f: dict[str, torch.Tensor], foot: str) -> torch.Tensor:
+  return torch.remainder(_phase(f) - _WALK_OFFSETS[foot], 1.0)
+
+
+def reward_gait_v6(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  total = 0.0
+  for foot in _FOOT_SITES:
+    z = f[f"{foot}/xpos"][:, 2]
+    down = reaf_math.tolerance(z, bounds=(-1.0, _HOOF_DOWN_M), margin=0.03)
+    up = reaf_math.tolerance(z, bounds=(_V6_HOOF_UP_M, 0.12), margin=0.03)
+    total = total + _GAIT_FOOT_WEIGHT[foot] * torch.where(_foot_phase(f, foot) < _WALK_DUTY, down, up)
+  return total / sum(_GAIT_FOOT_WEIGHT.values()) * reward_height_walk(f) * reward_upright(f)
+
+
+def reward_stride(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  """Late in a swing the hoof is out ahead of its hip; late in a stance, behind it."""
+  h = _heading_xy(f)
+  total, n = 0.0, 0
+  for foot in _FOOT_SITES:
+    side = foot.split("-")[0]
+    hip = f[f"{side}-hip/xpos"] if side in ("hl", "hr") else f[f"{side}-shoulder/xpos"]
+    d = torch.sum((f[f"{foot}/xpos"][:, :2] - hip[:, :2]) * h, dim=-1)
+    ph = _foot_phase(f, foot)
+    late_swing = ph > 1.0 - 0.4 * (1.0 - _WALK_DUTY)
+    late_stance = (ph > 0.7 * _WALK_DUTY) & (ph < _WALK_DUTY)
+    reach = reaf_math.tolerance(d, bounds=_REACH_M, margin=0.15)
+    push = reaf_math.tolerance(d, bounds=_PUSH_M, margin=0.15)
+    total = total + torch.where(late_swing, reach, torch.where(late_stance, push, torch.ones_like(d)))
+    n += 1
+  return total / n * reward_height_walk(f) * reward_upright(f)
+
+
+def reward_head_ahead(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  """The head points the way he's going (his heading when he's barely moving)."""
+  v = f["torso/joint_vel"][:, 0:2]
+  speed = torch.linalg.norm(v, dim=-1, keepdim=True)
+  go = torch.where(speed > 0.2, v / torch.clamp(speed, min=1e-6), _heading_xy(f))
+  hd = (f["head_site/xpos"] - f["poll/xpos"])[:, :2]
+  hd = hd / torch.clamp(torch.linalg.norm(hd, dim=-1, keepdim=True), min=1e-6)
+  return reaf_math.tolerance(torch.sum(hd * go, dim=-1), bounds=(0.9, 1.0), margin=0.6)
+
+
+def reward_carriage_v6(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  w, p, t = f["withers/xpos"], f["poll/xpos"], f["head_site/xpos"]
+  h = _heading_xy(f)
+  neck = reaf_math.tolerance(_pitch_deg(w, p), bounds=_V6_NECK_PITCH_DEG, margin=20.0) * _forward_along(w, p, h)
+  head = reaf_math.tolerance(_pitch_deg(p, t), bounds=_HEAD_PITCH_DEG, margin=30.0) * _forward_along(p, t, h)
+  return 0.5 * (neck + head) * reward_height_walk(f) * reward_upright(f)
+
+
+# Run 9, "v7" (Nov 29): the body's leg motors now have finite strength (horse-walk.xml),
+# and the hinds walked on their pasterns in r8 (up to ~290 N through the back of the
+# ankle). v7 = v6 plus a fetlock-up term: each fetlock (the joint above the pastern)
+# stays well off the ground, so only the hoof bears weight.
+REWARD_WEIGHTS_V7: dict[str, float] = dict(REWARD_WEIGHTS_V6, fetlock_up=1.5)
+_FETLOCK_UP_M = 0.08   # the fetlock sits ~0.15 m above the sole when the pastern stands
+
+
+def reward_fetlock_up(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  total = 0.0
+  for side in ("fl", "fr", "hl", "hr"):
+    total = total + reaf_math.tolerance(f[f"{side}-fetlock/xpos"][:, 2], bounds=(_FETLOCK_UP_M, 1.0), margin=0.06)
+  return total / 4.0
+
+
+# Run 10, "v8" (Nov 29): r9 learned to stand square by 2500 iterations, then by 5000
+# it lay down -- a fall never ended a 6 s episode, so lying still kept paying. v8 =
+# v7 + a fall ends the episode (torso under 0.5 m or tipped past ~45 deg), and every
+# episode starts standing (the get-up is a different lesson). Resumed from r9's 2500.
+_FALL_HEIGHT_M = 0.5
+_FALL_UP_Z = 0.7
+
+
+def term_fallen(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  up = torch.zeros_like(f["torso/xpos"])
+  up[:, 2] = 1.0
+  up_z = reaf_math.quat_rotate(f["torso/xquat"], up)[:, 2]
+  fallen = (f["torso/xpos"][:, 2] < _FALL_HEIGHT_M) | (up_z < _FALL_UP_Z)
+  return torch.where(fallen, 2, 0).to(torch.int32)  # TerminationResult.TERMINATE / DO_NOT_TERMINATE
+
+
+# Run 11, "v9" (Nov 29): r10 stood the whole 12 s and walked 7 cm -- with falls
+# ending the episode, standing still was the safe way to collect nearly everything.
+# v9 = v8, but the posture terms (carriage, head, gait, stride, straight legs,
+# fetlocks) pay in full only at walking pace (0.4-0.9 m/s; ~20% standing still),
+# forward doubles to 8, and each leg is paid for being under its shoulder/hip at
+# mid-stance (r10 propped itself on hinds stretched far back: a sawhorse).
+REWARD_WEIGHTS_V9: dict[str, float] = dict(REWARD_WEIGHTS_V7, forward=8.0, legs_under=2.0)
+_V9_GATED = ("carriage", "head_ahead", "gait", "stride", "stance_straight", "fetlock_up")
+
+
+def _walk_gate(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  fwd, _ = _speeds(f)
+  return 0.2 + 0.8 * reaf_math.tolerance(fwd, bounds=(0.4, 0.9), margin=0.4)
+
+
+def _gated(fn):
+  def g(f, **kw):
+    return fn(f, **kw) * _walk_gate(f)
+  g.__name__ = f"{fn.__name__}_at_pace"
+  return g
+
+
+def reward_legs_under(f: dict[str, torch.Tensor]) -> torch.Tensor:
+  """Mid-stance, each hoof is under its shoulder or hip (within ~12 cm along the heading)."""
+  h = _heading_xy(f)
+  total = 0.0
+  for foot in _FOOT_SITES:
+    side = foot.split("-")[0]
+    top = f[f"{side}-hip/xpos"] if side in ("hl", "hr") else f[f"{side}-shoulder/xpos"]
+    d = torch.sum((f[f"{foot}/xpos"][:, :2] - top[:, :2]) * h, dim=-1)
+    ph = _foot_phase(f, foot)
+    mid = (ph > 0.3 * _WALK_DUTY) & (ph < 0.7 * _WALK_DUTY)
+    under = reaf_math.tolerance(d, bounds=(-0.12, 0.12), margin=0.2)
+    total = total + torch.where(mid, under, torch.ones_like(d))
+  return total / len(_FOOT_SITES) * reward_height_walk(f) * reward_upright(f)
+
+
 ##
 # Environment config.
 ##
@@ -461,8 +772,14 @@ def foal_getup_env(
     feet_grounded_fn = reward_feet_grounded_gated
     default_sternal_fraction = _STERNAL_FRACTION
     default_standing_fraction = _STANDING_FRACTION
+  elif variant in ("v4", "v5", "v6", "v7", "v8", "v9"):
+    weights = {"v4": REWARD_WEIGHTS_V4, "v5": REWARD_WEIGHTS_V5, "v6": REWARD_WEIGHTS_V6, "v7": REWARD_WEIGHTS_V7, "v8": REWARD_WEIGHTS_V7, "v9": REWARD_WEIGHTS_V9}[variant]
+    head_height_fn = reward_head_band_gated
+    feet_grounded_fn = reward_feet_grounded_gated
+    default_sternal_fraction = 0.0 if variant in ("v8", "v9") else _WALK_STERNAL_FRACTION
+    default_standing_fraction = 1.0 if variant in ("v8", "v9") else _WALK_STANDING_FRACTION
   else:
-    raise ValueError(f"Unknown variant: {variant!r} (expected 'v1', 'v2' or 'v3')")
+    raise ValueError(f"Unknown variant: {variant!r} (expected 'v1'..'v4')")
   if sternal_fraction is None:
     sternal_fraction = default_sternal_fraction
   if standing_fraction is None:
@@ -500,6 +817,9 @@ def foal_getup_env(
       ),
       "head_site": config.Component(device.SiteDevice, site_name=_HEAD_SITE),
   }
+  if variant in ("v4", "v5", "v6", "v7", "v8", "v9"):
+    devices["withers"] = config.Component(device.SiteDevice, site_name="withers")
+    devices["poll"] = config.Component(device.SiteDevice, site_name="poll")
   for name in _FOOT_SITES:
     devices[name] = config.Component(device.SiteDevice, site_name=name)
 
@@ -519,7 +839,7 @@ def foal_getup_env(
   )
 
   rewards = {
-      "height": config.Reward(reward_height, weight=weights["height"]),
+      "height": config.Reward(reward_height_walk if variant in ("v4", "v5", "v6", "v7", "v8", "v9") else reward_height, weight=weights["height"]),
       "upright": config.Reward(reward_upright, weight=weights["upright"]),
       "head_height": config.Reward(head_height_fn, weight=weights["head_height"]),
       "feet_grounded": config.Reward(feet_grounded_fn, weight=weights["feet_grounded"]),
@@ -527,6 +847,23 @@ def foal_getup_env(
       "action_rate": config.Reward(reward_action_rate, weight=weights["action_rate"]),
       "energy": config.Reward(reward_energy, weight=weights["energy"]),
   }
+  if variant in ("v4", "v5", "v6", "v7", "v8", "v9"):
+    rewards["forward"] = config.Reward(reward_forward, weight=weights["forward"])
+    rewards["lateral"] = config.Reward(reward_lateral, weight=weights["lateral"])
+    rewards["yaw_rate"] = config.Reward(reward_yaw_rate, weight=weights["yaw_rate"])
+    rewards["carriage"] = config.Reward(reward_carriage, weight=weights["carriage"])
+  if variant in ("v6", "v7", "v8", "v9"):
+    rewards["carriage"] = config.Reward(reward_carriage_v6, weight=weights["carriage"])
+    rewards["stride"] = config.Reward(reward_stride, weight=weights["stride"])
+    rewards["head_ahead"] = config.Reward(reward_head_ahead, weight=weights["head_ahead"])
+  if variant in ("v7", "v8", "v9"):
+    rewards["fetlock_up"] = config.Reward(reward_fetlock_up, weight=weights["fetlock_up"])
+    for side in ("fl", "fr", "hl", "hr"):
+      devices[f"{side}-fetlock"] = config.Component(device.SiteDevice, site_name=f"{side}-fetlock")
+  if variant in ("v5", "v6", "v7", "v8", "v9"):
+    rewards["gait"] = config.Reward(reward_gait_v6 if variant in ("v6", "v7", "v8", "v9") else reward_gait, weight=weights["gait"])
+    rewards["stance_straight"] = config.Reward(reward_stance_straight, weight=weights["stance_straight"])
+    rewards["hinds_under"] = config.Reward(reward_hinds_under, weight=weights["hinds_under"])
 
   policy_terms = {
       "joint_pos": config.Obs("robot/joint_pos").configure(output_shape=(NUM_JOINTS,)),
@@ -535,6 +872,13 @@ def foal_getup_env(
       "ang_vel": config.Obs(obs_torso_ang_vel).configure(output_shape=(3,)),
       "last_action": config.Obs("action").configure(output_shape=(NUM_JOINTS,)),
   }
+  if variant in ("v5", "v6", "v7", "v8", "v9"):
+    devices["fl-shoulder"] = config.Component(device.SiteDevice, site_name="fl-shoulder")
+    devices["fr-shoulder"] = config.Component(device.SiteDevice, site_name="fr-shoulder")
+    devices["clock"] = config.Component(device.ClockDevice, name="clock", time_output_name="clock/time")
+    devices["hl-hip"] = config.Component(device.SiteDevice, site_name="hl-hip")
+    devices["hr-hip"] = config.Component(device.SiteDevice, site_name="hr-hip")
+    policy_terms["gait_phase"] = config.Obs(obs_gait_phase).configure(output_shape=(2,))
   critic_terms = dict(policy_terms)
   critic_terms["torso_height"] = config.Obs("torso/xpos").configure(output_shape=(3,))
 
@@ -563,6 +907,12 @@ def foal_getup_env(
       )
   }
 
+  if variant == "v9":
+    rewards["legs_under"] = config.Reward(reward_legs_under, weight=weights["legs_under"])
+    for k in _V9_GATED:
+      if k in rewards:
+        rewards[k].func = _gated(rewards[k].func)
+
   return config.Environment(
       base_scene=base_scene,
       device_layer=config.DeviceLayer(devices=devices),
@@ -570,6 +920,7 @@ def foal_getup_env(
           rewards=rewards,
           command_processors={"action_scale": action_scale_comp},
           command_feature_producers={"action_history": action_history_comp},
+          terminations={"fallen": config.Term(term_fallen)} if variant in ("v8", "v9") else {},
       ),
       observation_adapter=observations,
       resetters=resetters,
