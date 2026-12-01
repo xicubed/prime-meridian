@@ -28,25 +28,27 @@ the lines in between move on by themselves.
 
 ## Follow along with the video
 
-The gameplay video plays one day from start to win, in this order. After watching it you can do
+The gameplay video ([youtu.be/eLdpdn8K9_s](https://youtu.be/eLdpdn8K9_s), 5:42; also **▶ Watch the
+video** beside the poster, or **▶ video** in the bottom bar while you play) plays one day from start
+to win, in this order. Times are where each step starts in the video. After watching it you can do
 the same, step for step (it takes about 5 minutes).
 
-1. **Open the site and jack in** (0:00). Click the poster to read it, turn voice on if you like,
+1. **Open the site and jack in** (0:22). Click the poster to read it, turn voice on if you like,
    click **Jack in**.
-2. **The tutorial** (about 75 seconds). Hal talks you through it; you click five buttons:
+2. **The tutorial** (0:31; about 75 seconds when you play it). Hal talks you through it; you click five buttons:
    **Yes, rounder** → **Approve** (your first approval: the worker's rock gets rounder) →
    **Jack out** → **Jack back in** (the booth's lesson: the work waits for you).
-3. **Land on the estate.** Hal says *"Your day's on the card, top left. The chore on it is real: it counts in real life."* The **Today** card
+3. **Land on the estate** (1:09). Hal says *"Your day's on the card, top left. The chore on it is real: it counts in real life."* The **Today** card
    shows your four goals; the first is already ticked.
-4. **Ask Hal for a bench.** Look at open grass near the cottage, open **💭**, tap **Hal**, type
+4. **Ask Hal for a bench** (1:25 by voice, 2:23 typed). Look at open grass near the cottage, open **💭**, tap **Hal**, type
    *put a bench here* (or tap 🎙 and say it). A glowing blue ghost bench appears.
-5. **Make it real.** Click the ghost to try it in place, then **Make it real**. The second goal
+5. **Make it real** (2:23–3:02). Click the ghost to try it in place, then **Make it real**. The second goal
    ticks.
-6. **Feed Flora.** Open the **CREW** tab on the right, click **Flora**: the camera flies to her
+6. **Feed Flora** (3:02). Open the **CREW** tab on the right, click **Flora**: the camera flies to her
    jar. Click her: Hal confirms her feed and the third goal ticks.
-7. **Jack out and back in.** In **CREW**, click **Phone booth** to fly there, click the red
+7. **Jack out and back in** (4:55). In **CREW**, click **Phone booth** to fly there, click the red
    booth itself to jack out, then **Jack back in**.
-8. **Day won.** Hal's **Day won** card appears. Click **Keep playing**, or come back
+8. **Day won** (5:07). Hal's **Day won** card appears. Click **Keep playing**, or come back
    tomorrow: the day starts fresh and your bench is still there.
 
 ## Win the day
