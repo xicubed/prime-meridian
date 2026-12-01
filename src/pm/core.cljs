@@ -555,6 +555,7 @@
                 labels (get-in @!world [:construct-script :voice])]
             (assoc room :voice on?
                         :poster (get-in @!world [:construct-script :poster])
+                        :trailer (get-in @!world [:construct-script :trailer])
                         :voice-label (when (ui/speech?) (if on? (:on labels) (:off labels)))))))
       (ui/set-program-rack! rack)
       ;; the click hints are data too (:construct-script :hints)
@@ -1274,6 +1275,23 @@
         (let [m  (:music @!world)
               on (music/toggle! m (music/track-for m (music-scene (js/Date.now) (tz-offset-min))))]
           (set! (.-textContent mb) (if on "♪ music" "♪ off"))))))
+  ;; the gameplay video while you play (Michael, Nov 30: "see it before/while
+  ;; playing"): the music pauses while it runs and comes back after
+  (when-let [^js vb (js/document.getElementById "video-toggle")]
+    (if-let [trailer (get-in @!world [:construct-script :trailer])]
+      (.addEventListener vb "click"
+        (fn [^js e]
+          (.stopPropagation e)
+          (let [m       (:music @!world)
+                was-on? (music/on?)
+                set-label! #(some-> (js/document.getElementById "music-toggle")
+                                    (set! -textContent (if % "♪ music" "♪ off")))]
+            (ui/show-video! trailer
+              #(when was-on? (music/toggle! m nil) (set-label! false))
+              #(when was-on?
+                 (music/toggle! m (music/track-for m (music-scene (js/Date.now) (tz-offset-min))))
+                 (set-label! true))))))
+      (set! (.. vb -style -display) "none")))
   (when-let [el (js/document.getElementById "brook-flow")]
     (set! (.-value el) "0.33")
     (.addEventListener el "input"

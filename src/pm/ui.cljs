@@ -255,6 +255,89 @@
     (.appendChild o btn)
     (.appendChild js/document.body o)))
 
+(defonce ^:private !video-key (atom nil))   ; the trailer overlay's Esc listener
+
+(defonce ^:private !video-closed (atom nil))   ; what to run when it closes (the music back on)
+
+(defn- close-video! []
+  (when-let [f @!video-key]
+    (.removeEventListener js/window "keydown" f true)
+    (reset! !video-key nil))
+  (when-let [^js o (el "construct-video")]
+    (when-let [^js v (.querySelector o "video")] (.pause v))
+    (.remove o)
+    (when-let [f @!video-closed] (reset! !video-closed nil) (f))))
+
+(defn show-video!
+  "The gameplay video over everything, the poster's twin (F-4, Michael, Nov 30:
+   \"put it with the movie poster\"): a player with controls, as large as the
+   window allows; a labelled Close button or Esc closes it and stops it.
+   `on-open` runs as it opens (the game's music pauses), `on-close` once it closes."
+  ([trailer] (show-video! trailer nil nil))
+  ([{:keys [src still]} on-open on-close]
+  (close-video!)
+  (when on-open (on-open))
+  (reset! !video-closed on-close)
+  (let [^js o   (js/document.createElement "div")
+        ^js v   (js/document.createElement "video")
+        ^js btn (js/document.createElement "button")]
+    (set! (.-id o) "construct-video")
+    (set! (.. o -style -cssText)
+          (str "position:fixed;inset:0;z-index:700;background:rgba(4,8,14,.96);"
+               "display:flex;align-items:center;justify-content:center;"))
+    (set! (.-src v) src)
+    (when still (set! (.-poster v) still))
+    (set! (.-controls v) true)
+    (set! (.-autoplay v) true)
+    (set! (.-playsInline v) true)
+    (set! (.. v -style -cssText) "max-width:94vw;max-height:88vh;border-radius:6px;background:#000;")
+    (set! (.-textContent btn) "✕ Close")
+    (set! (.. btn -style -cssText)
+          (str "position:fixed;top:18px;right:22px;z-index:701;font:600 18px system-ui,sans-serif;"
+               "padding:10px 18px;border-radius:10px;border:1px solid rgba(255,255,255,.5);"
+               "background:rgba(0,0,0,.6);color:#fff;cursor:pointer;"))
+    (.addEventListener btn "click" (fn [^js e] (.stopPropagation e) (close-video!)))
+    (.addEventListener o "click" (fn [^js e] (.stopPropagation e)))
+    (let [on-key (fn [^js e]
+                   (when (= "Escape" (.-key e))
+                     (.stopPropagation e) (.preventDefault e)
+                     (close-video!)))]
+      (reset! !video-key on-key)
+      (.addEventListener js/window "keydown" on-key true))
+    (.appendChild o v)
+    (.appendChild o btn)
+    (.appendChild js/document.body o))))
+
+(defn- trailer-card
+  "The video's cover beside the poster on the first screen: its still with a
+   play mark and the label under it; a click plays it (show-video!)."
+  [{:keys [still label] :as trailer}]
+  (let [^js card (js/document.createElement "button")
+        ^js img  (js/document.createElement "img")
+        ^js play (js/document.createElement "div")
+        ^js cap  (js/document.createElement "div")]
+    (set! (.-id card) "construct-trailer")
+    (set! (.-title card) label)
+    (set! (.. card -style -cssText)
+          (str "position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;"
+               "padding:0;border:0;background:none;cursor:pointer;font:600 17px system-ui,sans-serif;color:#1b1f2a;"))
+    (set! (.-src img) still)
+    (set! (.-alt img) label)
+    (set! (.. img -style -cssText)
+          (str "width:min(34vw,520px);height:auto;border-radius:6px;display:block;"
+               "box-shadow:0 12px 40px rgba(0,0,0,.35);"))
+    (set! (.-textContent play) "▶")
+    (set! (.. play -style -cssText)
+          (str "position:absolute;left:50%;top:calc(50% - 18px);transform:translate(-50%,-50%);"
+               "width:76px;height:76px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;"
+               "display:flex;align-items:center;justify-content:center;font-size:34px;padding-left:6px;box-sizing:border-box;"))
+    (set! (.-textContent cap) label)
+    (.appendChild card img)
+    (.appendChild card play)
+    (.appendChild card cap)
+    (.addEventListener card "click" (fn [^js e] (.stopPropagation e) (show-video! trailer)))
+    card))
+
 (defn- white-room-el
   "The Construct's white room (GDD §2.7): a plain white screen above
    everything else, created on first use, same self-contained pattern as
@@ -286,7 +369,16 @@
       (set! (.-innerHTML box) "")
       (set! (.. box -style -flexDirection) "column")
       (cond
-        waiting?      (do (when-let [src (:poster state)]
+        waiting?      (do (let [^js art (js/document.createElement "div")]
+                            ;; the poster and the video's cover side by side (Michael, Nov 30:
+                            ;; "a link to it on the landing page beside the poster ... with a
+                            ;; cover photo"); they stack on a narrow window
+                            (set! (.-id art) "construct-art")
+                            (set! (.. art -style -cssText)
+                                  (str "display:flex;flex-wrap:wrap;align-items:center;justify-content:center;"
+                                       "gap:28px;margin-bottom:22px;"))
+                            (.appendChild box art))
+                          (when-let [src (:poster state)]
                             ;; the key art first: the first thing a new player sees;
                             ;; click it to read it full size (show-poster!)
                             (let [^js img (js/document.createElement "img")]
@@ -295,12 +387,15 @@
                               (set! (.-alt img) "Prime Meridian")
                               (set! (.-title img) "Click to read the poster")
                               (set! (.. img -style -cssText)
-                                    (str "max-height:min(68vh,1000px);max-width:86vw;width:auto;"
+                                    (str "max-height:min(68vh,1000px);max-width:min(86vw,44vw + 200px);width:auto;"
                                          "border-radius:6px;box-shadow:0 12px 40px rgba(0,0,0,.35);"
-                                         "margin-bottom:22px;cursor:zoom-in;"))
+                                         "cursor:zoom-in;"))
                               (.addEventListener img "click"
                                 (fn [^js e] (.stopPropagation e) (show-poster! src)))
-                              (.appendChild box img)))
+                              (.appendChild (el "construct-art") img)))
+                          ;; its own button, so a click on it never counts as Jack in
+                          (when-let [trailer (:trailer state)]
+                            (.appendChild (el "construct-art") (trailer-card trailer)))
                           (append-hint! box (:prompt state))
                           ;; the voice switch, right where you start: it's the same
                           ;; setting as the 🔊 button, remembered per browser
