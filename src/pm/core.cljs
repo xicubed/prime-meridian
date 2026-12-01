@@ -714,6 +714,7 @@
                                   :chosen? (true? @!today-open)})
          :title    (:title texts)
          :collapse (:collapse texts)
+         :restart  (select-keys texts [:restart :restart-ask])
          :rows     (today/rows s texts (assoc (today/pet-vars @!world) :twin (j/twin (j/names @!world))))
          :pill     (today/pill s texts)}))
     (fn [open?]

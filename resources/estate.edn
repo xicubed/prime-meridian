@@ -124,6 +124,10 @@
          :pill      "{title} {done}/{total}"   ; the collapsed card
          :won       "Day won ✓"               ; the collapsed card once the day is won
          :collapse  "Hide"                    ; the open card's collapse button
+         ;; back to the first screen (the poster and the video), the same as ?fresh
+         ;; (Michael, Nov 30: "if they get in but want to watch the movie they can get back out")
+         :restart     "↺ Start over (back to the poster and video)"
+         :restart-ask "Start over from the beginning? Today's list, your chat and what you built here start fresh."
          :win-title "Day won"
          :button    "Keep playing"}
  ;; A due chore of yours is one of the day's "!"s (GDD §2.1): this mark leads the

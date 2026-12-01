@@ -1471,7 +1471,7 @@
 
 (defn set-today!
   "The Today card (pm.today): `state` nil hides it (the Construct's white
-   room). `state` is {:layout :title :collapse :rows :pill}; `on-toggle`
+   room). `state` is {:layout :title :collapse :rows :pill :restart}; `on-toggle`
    gets `false` from the card's collapse button, `true` from the pill.
    Rebuilt only when it changes (this runs every frame)."
   [state on-toggle]
@@ -1486,7 +1486,7 @@
       (set! (.. box -style -padding) "0")
       (set! (.. box -style -boxSizing) "content-box")
       (when state
-        (let [{:keys [layout title collapse rows pill]} state]
+        (let [{:keys [layout title collapse rows pill restart]} state]
           (if (= :card (:mode layout))
             (do
               (set! (.. box -style -width) (str (:width layout) "px"))
@@ -1506,7 +1506,20 @@
                 (.appendChild head ttl)
                 (.appendChild head hide)
                 (.appendChild box head))
-              (doseq [row rows] (append-today-row! box row)))
+              (doseq [row rows] (append-today-row! box row))
+              ;; back to the first screen: the page again with ?fresh (it asks first)
+              (when-let [label (:restart restart)]
+                (let [^js a (js/document.createElement "a")]
+                  (set! (.-href a) (str (.. js/location -pathname) "?fresh"))
+                  (set! (.-textContent a) label)
+                  (set! (.. a -style -cssText)
+                        "display:block;margin-top:8px;font-size:13px;color:inherit;opacity:.8;text-decoration:underline")
+                  (.addEventListener a "click"
+                    (fn [^js e]
+                      (.stopPropagation e)
+                      (when-not (js/confirm (or (:restart-ask restart) label))
+                        (.preventDefault e))))
+                  (.appendChild box a))))
             (let [^js btn (js/document.createElement "button")]
               (set! (.. btn -style -cssText)
                     (str "all:unset;display:block;cursor:pointer;height:40px;padding:0 14px;"
