@@ -98,6 +98,9 @@ without the kit runs on a placeholder scene. To get the world:
   sky states. Making the world a clean plug-in (a documented interface plus a second sample world
   on the same path) is planned work.
 
+**What comes next isn't decided.** How Prime Meridian is hosted, licensed or sold after the
+course hasn't been determined yet; the "Planned" rows above are ideas, not promises.
+
 ## Run
 
 ```bash
