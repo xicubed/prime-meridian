@@ -10,6 +10,8 @@ about a minute to load the first time.
 
 **How to play, start to win: [PLAY.md](PLAY.md).**
 
+**Watch it first: [the gameplay video](https://youtu.be/eLdpdn8K9_s)** (5:42, start to Day won).
+
 Assignment 7 write-up: [docs/assignment-7-submission.md](docs/assignment-7-submission.md)
 
 A cozy 3D management game where the characters are real AI agents doing real work. Rooms are projects. Talk to the agents, possess one to steer, and watch the world change as they build it.
