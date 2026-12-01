@@ -12,8 +12,8 @@ booth rings and you jack out. The world waits for you.
 1. Open **https://pm.perstitio.us** in **Chrome on a desktop or laptop**. Log in with the
    username and password from the course submission.
 2. The first load takes about a minute. Later loads are faster.
-3. On the first screen, click the poster to read it. Turn **🔊 Voice on** if you want Hal to
-   speak, then click **Jack in**.
+3. On the first screen, click the poster to read it, or the video beside it to watch the game
+   played start to win. Turn **🔊 Voice on** if you want Hal to speak, then click **Jack in**.
 
 ## The tutorial (about 75 seconds)
 
@@ -85,13 +85,16 @@ When all four are ticked, the **Day won** card appears. Click **Keep playing** t
 - **Change your mind:** click a real build, then **Remove…**. A red preview shows what goes;
   confirm with **Remove it**.
 - **Mail:** click the mailbox to read the sample inbox.
-- **Status:** the **ⓘ** button (bottom left) has the sound switches (voice, music, the brook).
+- **Sound and the video:** the buttons along the bottom left: **▶ brook**, **🔊 voice**,
+  **♪ music** and **▶ video** (the gameplay video over the game; the music pauses while it
+  plays). The **ⓘ** shows status and credits.
 
 ## Good to know
 
 - **Everything here is a sample.** There's no real AI behind this public build: Hal, the crew,
   the mail and Flora's feeding all run in your browser. Nothing you do leaves it.
-- **Your progress is saved in this browser.** To start over from the first screen, open
+- **Your progress is saved in this browser.** To start over from the first screen (the poster
+  and the video), click **↺ Start over** at the bottom of the **Today** card, or open
   **https://pm.perstitio.us/?fresh**.
 - **The estate follows your clock.** The sky, lamps and music change through the day. At
   **10:30 PM** your time the estate closes for the night and asks whether you're staying:
